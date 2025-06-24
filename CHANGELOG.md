@@ -1,4 +1,9 @@
 # Changelog
+## [1.1.0] - 24.06.2025
+
+### Added
+
+- Search bar for filtering objects by name/components
 
 ## [1.0.0] - 09.04.2025
 

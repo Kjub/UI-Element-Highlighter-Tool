@@ -1,30 +1,33 @@
+using System;
 using UnityEditor;
 using UnityEngine;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor.SceneManagement;
 using UnityEngine.SceneManagement;
+using UIElementHighlighterTool.Editor;
 
 public class UIElementSelector : EditorWindow
 {
-    
+    #pragma warning disable UDR0001
     private const string ShowOnlyEnabledPrefKey = "UIElementHighlighter_ShowEnabled";
 
-    private Vector2 _settingsScrollPosition;
     private static List<RectTransform> _uiElements = new List<RectTransform>();
+    private static List<UIElementHighlighterElement> _elementsToShow = new List<UIElementHighlighterElement>();
+    
     private static RectTransform _hoveredElement;
     private Vector2 scrollPosition;
-    
-    private bool _listUpdated = true; // Initially set to true to draw the first time
+
     private GUIStyle _leftAlignedButtonStyle;
-    
-    private bool _showOnlyEnabled = false; // Default to showing all elements
+
+    private bool _showOnlyEnabled = false;
     private bool _isInitialized;
 
-    public static bool IsOpen
-    {
-        get { return Resources.FindObjectsOfTypeAll<UIElementSelector>().Length > 0; }
-    }
+    private string _prevSearchTerm = string.Empty;
+    private string _newSearchTerm = string.Empty;
+    private bool _searchHasChanged = false;
+
+    public static bool IsOpen => Resources.FindObjectsOfTypeAll<UIElementSelector>().Length > 0;
 
     public static RectTransform hoveredElement
     {
@@ -34,33 +37,37 @@ public class UIElementSelector : EditorWindow
             if (_hoveredElement != value)
             {
                 _hoveredElement = value;
-                SceneView.RepaintAll(); // Ensure the Scene View is updated when hovered element changes
+                SceneView.RepaintAll();
             }
         }
     }
-
+    
+    
+    
     [MenuItem("Tools/UI Element Highlighter/Element Selector")]
     public static void ShowWindow()
     {
         GetWindow<UIElementSelector>("UI Element Selector").Show();
-        
+
         PrefabStage.prefabStageOpened += OnPrefabStageOpened;
         PrefabStage.prefabStageClosing += OnPrefabStageClosing;
         EditorSceneManager.sceneOpened += OnSceneOpened;
     }
-
+    #pragma warning restore UDR0001
+    #pragma warning disable UDR0004
     private void OnEnable()
     {
         EditorApplication.playModeStateChanged += PlayModeStateChanged;
         UIElementClickDetection.OnElementsClicked += UpdateUIElementsList;
     }
+    #pragma warning restore UDR0004
 
     private void OnDisable()
     {
         EditorApplication.playModeStateChanged -= PlayModeStateChanged;
         UIElementClickDetection.OnElementsClicked -= UpdateUIElementsList;
     }
-    
+
     private void OnDestroy()
     {
         PrefabStage.prefabStageOpened -= OnPrefabStageOpened;
@@ -68,24 +75,13 @@ public class UIElementSelector : EditorWindow
         EditorSceneManager.sceneOpened -= OnSceneOpened;
     }
 
-    private static void OnPrefabStageOpened(PrefabStage stage)
-    {
-        _uiElements.Clear();
-    }
-
-    private static void OnPrefabStageClosing(PrefabStage stage)
-    {
-        _uiElements.Clear();
-    }
-    
-    private static void OnSceneOpened(Scene scene, OpenSceneMode mode)
-    {
-        _uiElements.Clear();
-    }
+    private static void OnPrefabStageOpened(PrefabStage stage) => _uiElements.Clear();
+    private static void OnPrefabStageClosing(PrefabStage stage) => _uiElements.Clear();
+    private static void OnSceneOpened(Scene scene, OpenSceneMode mode) => _uiElements.Clear();
 
     private void InitializeLeftAlignedButtonStyle()
     {
-        _leftAlignedButtonStyle = new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleLeft, richText = true};
+        _leftAlignedButtonStyle = new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleLeft, richText = true };
     }
 
     private void PlayModeStateChanged(PlayModeStateChange state)
@@ -93,39 +89,29 @@ public class UIElementSelector : EditorWindow
         if (state == PlayModeStateChange.EnteredPlayMode || state == PlayModeStateChange.ExitingPlayMode)
         {
             _uiElements.Clear();
-            _listUpdated = true; // Ensure redraw after clearing
             Repaint();
         }
     }
 
     private void UpdateUIElementsList(IEnumerable<RectTransform> elements)
     {
-        _uiElements.Clear(); // Clear existing items
-        
-        // Load settings from EditorPrefs
+        _uiElements.Clear();
+
         int ignoredLayerMask = UIElementHighlighterSettings.GetIgnoredLayerMask();
         string[] ignoredTags = UIElementHighlighterSettings.GetIgnoredTags().Split(',');
-        
+
         foreach (RectTransform element in elements)
         {
-            if (element == null)
-            {
-                continue;
-            }
-            
-            GameObject go = element.gameObject;
-            // Skip elements on ignored layers or with ignored tags
-            if (((1 << go.layer) & ignoredLayerMask) != 0 || ignoredTags.Contains(go.tag))
-            {
-                continue;
-            }
+            if (element == null) continue;
 
-            // If not ignored, add to the list
+            GameObject go = element.gameObject;
+            if (((1 << go.layer) & ignoredLayerMask) != 0 || ignoredTags.Contains(go.tag)) continue;
+
             _uiElements.Add(element);
         }
 
-        _listUpdated = true; // Indicate that the list has been updated
-        Repaint(); // Request the window to repaint
+        _searchHasChanged = true;
+        Repaint();
     }
 
     private void OnGUI()
@@ -136,25 +122,113 @@ public class UIElementSelector : EditorWindow
             _showOnlyEnabled = EditorPrefs.GetBool(ShowOnlyEnabledPrefKey, false);
             _isInitialized = true;
         }
-        
-        AddHeader();
 
+        AddHeader();
         AddElements();
-        
         AddSettingsButton();
     }
 
     private void AddHeader()
     {
-        EditorGUILayout.BeginHorizontal();
-        GUILayout.FlexibleSpace(); // This centers the following content.
-        GUIStyle centeredStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-        EditorGUILayout.LabelField("Hierarchy", centeredStyle, GUILayout.ExpandWidth(false)); // False allows it to stay centered.
-        GUILayout.FlexibleSpace(); // Add flexible space on both sides to keep the label centered.
+        EditorGUILayout.BeginVertical();
 
+        EditorGUILayout.BeginHorizontal();
+        GUILayout.FlexibleSpace();
+        var centeredStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+        EditorGUILayout.LabelField("Hierarchy", centeredStyle, GUILayout.ExpandWidth(false));
+        GUILayout.FlexibleSpace();
         AddShowOnlyEnabledToggle();
-        
         EditorGUILayout.EndHorizontal();
+
+        AddSearchBar();
+        EditorGUILayout.EndVertical();
+    }
+
+    private void AddSearchBar()
+    {
+        EditorGUILayout.BeginHorizontal();
+
+        GUI.SetNextControlName("SearchField");
+        _newSearchTerm = GUILayout.TextField(_prevSearchTerm, GUI.skin.FindStyle("ToolbarSearchTextField"));
+
+        if (string.IsNullOrEmpty(_newSearchTerm))
+        {
+            if (GUI.GetNameOfFocusedControl() != "SearchField")
+            {
+                var placeholderStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontStyle = FontStyle.Italic,
+                    normal = { textColor = new Color(0.5f, 0.5f, 0.5f) },
+                    alignment = TextAnchor.MiddleLeft,
+                    padding = new RectOffset(15, 0, 2, 0)
+                };
+
+                Rect rect = GUILayoutUtility.GetLastRect();
+                GUI.Label(rect, "Search for name or component...", placeholderStyle);
+            }
+        }
+        else
+        {
+            if (GUILayout.Button("", GUI.skin.FindStyle("ToolbarSearchCancelButton"), GUILayout.Width(18)))
+            {
+                _prevSearchTerm = "";
+                _newSearchTerm = "";
+                GUI.FocusControl(null);
+                _searchHasChanged = true;
+            }
+        }
+
+        if (_newSearchTerm != _prevSearchTerm)
+        {
+            _searchHasChanged = true;
+            _prevSearchTerm = _newSearchTerm;
+        }
+
+        EditorGUILayout.EndHorizontal();
+    }
+
+    private void UpdateFilteredModelTypes()
+    {
+        if (!_searchHasChanged && _elementsToShow.Count > 0)
+            return;
+
+        _elementsToShow.Clear();
+        _searchHasChanged = false;
+
+        if (string.IsNullOrEmpty(_prevSearchTerm))
+        {
+            _elementsToShow = _uiElements
+                .Select(rt => new UIElementHighlighterElement { RectTransform = rt })
+                .ToList();
+            return;
+        }
+
+        foreach (RectTransform element in _uiElements)
+        {
+            var match = new UIElementHighlighterElement { RectTransform = element };
+            bool nameMatch = element.name.IndexOf(_prevSearchTerm, StringComparison.OrdinalIgnoreCase) >= 0;
+            bool typeMatch = false;
+            string matchedType = "";
+
+            foreach (Component c in element.GetComponents<Component>())
+            {
+                string type = c.GetType().Name;
+                if (type.IndexOf(_prevSearchTerm, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    typeMatch = true;
+                    matchedType = type;
+                    break;
+                }
+            }
+
+            if (nameMatch || typeMatch)
+            {
+                match.FilteredByName = nameMatch;
+                match.FilteredByType = typeMatch;
+                match.TypeName = matchedType;
+                _elementsToShow.Add(match);
+            }
+        }
     }
 
     private void AddShowOnlyEnabledToggle()
@@ -163,99 +237,81 @@ public class UIElementSelector : EditorWindow
         _showOnlyEnabled = EditorGUILayout.ToggleLeft("Show only active elements", _showOnlyEnabled, GUILayout.Width(200));
         if (EditorGUI.EndChangeCheck())
         {
-            // Save the new toggle state
             EditorPrefs.SetBool(ShowOnlyEnabledPrefKey, _showOnlyEnabled);
         }
     }
 
     private void AddElements()
     {
-        // Add some space after the label before the list starts
         EditorGUILayout.Space();
         scrollPosition = EditorGUILayout.BeginScrollView(scrollPosition);
 
         bool anyHoverDetectedThisFrame = false;
         bool foundRemovedElements = false;
-        foreach (RectTransform rectTransform in _uiElements)
+
+        UpdateFilteredModelTypes();
+
+        if (_elementsToShow.Count == 0)
         {
-            if (rectTransform == null)
+            EditorGUILayout.LabelField("No matching models found.");
+            EditorGUILayout.EndScrollView();
+            return;
+        }
+
+        foreach (UIElementHighlighterElement elementData in _elementsToShow)
+        {
+            if (elementData.RectTransform == null)
             {
                 foundRemovedElements = true;
                 continue;
             }
-            
-            if (_showOnlyEnabled && IsEnabledIncludingParents(rectTransform.gameObject) == false)
-            {
-                // If we're only showing enabled elements, skip disabled ones
-                continue;
-            }
 
-            anyHoverDetectedThisFrame |= DrawElement(rectTransform); // Draw each element and check for hover
+            if (_showOnlyEnabled && IsEnabledIncludingParents(elementData.RectTransform.gameObject) == false)
+                continue;
+
+            anyHoverDetectedThisFrame |= DrawElement(elementData);
         }
 
-        if (foundRemovedElements == true)
+        if (foundRemovedElements)
         {
-            _uiElements.RemoveAll(rectTransform => rectTransform == null);
+            _uiElements.RemoveAll(rt => rt == null);
         }
 
         EditorGUILayout.EndScrollView();
 
         if (Event.current.type == EventType.Repaint && !anyHoverDetectedThisFrame)
         {
-            hoveredElement = null; // Reset hovered element if no hover detected
-        }
-    }
-    
-    private bool IsEnabledIncludingParents(GameObject gameObject)
-    {
-        // If the GameObject itself is not active, return false immediately
-        if (!gameObject.activeInHierarchy) return false;
-
-        // Recursively check the parent
-        Transform parent = gameObject.transform.parent;
-        while (parent != null)
-        {
-            if (!parent.gameObject.activeInHierarchy) return false;
-            parent = parent.parent;
-        }
-
-        // If we've made it here, the GameObject and all its parents are active
-        return true;
-    }
-
-    private void AddSettingsButton()
-    {
-        GUILayout.FlexibleSpace();
-        // Settings button
-        if (GUILayout.Button("Open Highlighter Settings", GUILayout.Height(25)))
-        {
-            UIElementHighlighterSettings.ShowWindow();
+            hoveredElement = null;
         }
     }
 
-    private bool DrawElement(RectTransform rectTransform)
+    private bool DrawElement(UIElementHighlighterElement elementData)
     {
+        RectTransform rectTransform = elementData.RectTransform;
         int depth = Mathf.Max(0, CalculateDepth(rectTransform) - 1);
-        bool elementIsEnabled = rectTransform.gameObject.activeSelf; // Get the enabled state of the GameObject
+        bool elementIsEnabled = rectTransform.gameObject.activeSelf;
 
         EditorGUILayout.BeginHorizontal();
         GUILayout.Space(20 * depth);
+
+        string namePart = elementData.FilteredByName ? $"<b>{rectTransform.name}</b>" : rectTransform.name;
+        string typePart = elementData.FilteredByType ? $" (<i>{elementData.TypeName}</i>)" : "";
         string statusText = elementIsEnabled ? "Active" : "Inactive";
-        string buttonText = $"{rectTransform.name} - <b><color={(elementIsEnabled ? "green" : "red")}>{statusText}</color></b>";
-        
-        if (GUILayout.Button(buttonText, _leftAlignedButtonStyle))
+        string buttonText = $"{namePart}{typePart} - <color={(elementIsEnabled ? "green" : "red")}>{statusText}</color>";
+
+        bool clicked = GUILayout.Button(buttonText, _leftAlignedButtonStyle);
+        EditorGUILayout.EndHorizontal();
+
+        if (clicked)
         {
             Selection.activeGameObject = rectTransform.gameObject;
-            if (UIElementHighlighterSettings.GetAutoCloseOnSelect() == true)
+            if (UIElementHighlighterSettings.GetAutoCloseOnSelect())
             {
-                EditorGUILayout.EndHorizontal();
                 Close();
                 return false;
             }
         }
-        
-        EditorGUILayout.EndHorizontal();
-        
+
         if (Event.current.type == EventType.Repaint)
         {
             Rect lastRect = GUILayoutUtility.GetLastRect();
@@ -263,16 +319,15 @@ public class UIElementSelector : EditorWindow
         }
 
         Rect buttonRect = GUILayoutUtility.GetLastRect();
-        // Check for hover
         if (buttonRect.Contains(Event.current.mousePosition))
         {
             hoveredElement = rectTransform;
-            return true; // Hover detected
+            return true;
         }
 
-        return false; // No hover detected
+        return false;
     }
-    
+
     private void DrawHierarchyLines(int depth, Rect rect)
     {
         Texture2D lineTexture = new Texture2D(1, 1);
@@ -281,11 +336,10 @@ public class UIElementSelector : EditorWindow
 
         for (int i = 0; i < depth; i++)
         {
-            float indent = 20 * i + 10; // Adjust based on your indentation logic
+            float indent = 20 * i + 10;
             GUI.DrawTexture(new Rect(indent, rect.yMin, 2, rect.height), lineTexture);
             if (i == depth - 1)
             {
-                // Draw horizontal line to the text
                 GUI.DrawTexture(new Rect(indent, rect.yMin + rect.height / 2, 10, 2), lineTexture);
             }
         }
@@ -301,5 +355,30 @@ public class UIElementSelector : EditorWindow
         }
         return depth;
     }
+
+    private void AddSettingsButton()
+    {
+        GUILayout.FlexibleSpace();
+        if (GUILayout.Button("Open Highlighter Settings", GUILayout.Height(25)))
+        {
+            UIElementHighlighterSettings.ShowWindow();
+        }
+    }
     
+    private bool IsEnabledIncludingParents(GameObject gameObject)
+    {
+        if (!gameObject.activeInHierarchy)
+            return false;
+
+        Transform parent = gameObject.transform.parent;
+        while (parent != null)
+        {
+            if (!parent.gameObject.activeInHierarchy)
+                return false;
+            parent = parent.parent;
+        }
+
+        return true;
+    }
+
 }

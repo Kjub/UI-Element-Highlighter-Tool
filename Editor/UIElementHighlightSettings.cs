@@ -7,17 +7,18 @@ using UnityEngine;
 [InitializeOnLoad]
 public class UIElementHighlighterSettings : EditorWindow
 {
-
     private Color _enabledButtonColor = new Color(0f, 0.33f, 0.11f);
     private Color _disabledButtonColor = new Color(0.33f, 0f, 0.02f);
     
     // Default values
+    #pragma warning disable UDR0001
     private static Color defaultFillColor = new Color(1, 1, 0, 0.25f);
     private static Color defaultOutlineColor = Color.yellow;
     private bool isExtensionEnabled;
     private int _ignoredLayerMask;
     
     private Texture2D logoTexture;
+    #pragma warning restore UDR0001
 
     // Keys for EditorPrefs
     private const string FillColorKey = "UIElementHighlighter_FillColor";

@@ -10,6 +10,7 @@ using Object = UnityEngine.Object;
 [InitializeOnLoad]
 public static class UIElementClickDetection
 {
+    #pragma warning disable UDR0001
     public static List<RectTransform> allRectTransforms = new List<RectTransform>();
     public delegate void ElementsClickedHandler(List<RectTransform> clickedElements);
     public static event ElementsClickedHandler OnElementsClicked;
@@ -42,6 +43,8 @@ public static class UIElementClickDetection
             EditorApplication.hierarchyChanged -= OnHierarchyChanged;
         }
     }
+    
+    #pragma warning restore UDR0001
 
     private static void OnSceneGUI(SceneView sceneView)
     {

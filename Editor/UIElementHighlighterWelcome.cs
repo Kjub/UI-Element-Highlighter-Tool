@@ -13,7 +13,9 @@ namespace UIElementHighlighterTool.Editor
         {
             if (!EditorPrefs.GetBool(WelcomeShownKey, false))
             {
+                #pragma warning disable UDR0001
                 EditorApplication.update += OpenOnStartup;
+                #pragma warning restore UDR0001
             }
         }
 
@@ -43,7 +45,9 @@ namespace UIElementHighlighterTool.Editor
                 "Packages/com.kjub.uielementhighlighter/Editor/Assets/logo512x512.png"
             );
 
+            #pragma warning disable UDR0005
             SceneView.duringSceneGui += OnSceneGUI;
+            #pragma warning restore UDR0005
         }
 
         private void OnDisable()

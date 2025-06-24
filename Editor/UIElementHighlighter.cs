@@ -6,7 +6,9 @@ public class UIElementHighlighter
 {
     static UIElementHighlighter()
     {
+        #pragma warning disable UDR0001
         SceneView.duringSceneGui += OnSceneGUI;
+        #pragma warning restore UDR0001
     }
 
     private static void OnSceneGUI(SceneView sceneView)

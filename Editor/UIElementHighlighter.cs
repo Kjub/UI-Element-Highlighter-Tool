@@ -14,15 +14,15 @@ public class UIElementHighlighter
     private static void OnSceneGUI(SceneView sceneView)
     {
         // Check if the UIElementSelector window is open. If not, return early.
-        if (!UIElementSelector.IsOpen)
+        if (!UIElementHighlighterTool.Editor.UIElementSelector.IsOpen)
         {
             return;
         }
 
         // Proceed with drawing only if the UIElementSelector window is open.
-        if (UIElementSelector.hoveredElement != null)
+        if (UIElementHighlighterTool.Editor.UIElementSelector.hoveredElement != null)
         {
-            DrawBorder(UIElementSelector.hoveredElement);
+            DrawBorder(UIElementHighlighterTool.Editor.UIElementSelector.hoveredElement);
         }
     }
 
@@ -35,6 +35,6 @@ public class UIElementHighlighter
         rectTransform.GetWorldCorners(worldCorners);
         
         // Use Handles to draw a solid rectangle with an outline
-        Handles.DrawSolidRectangleWithOutline(worldCorners, UIElementHighlighterSettings.GetFillColor(), UIElementHighlighterSettings.GetOutlineColor());
+        Handles.DrawSolidRectangleWithOutline(worldCorners, UIElementHighlighterTool.Editor.UIElementHighlighterSettings.GetFillColor(), UIElementHighlighterTool.Editor.UIElementHighlighterSettings.GetOutlineColor());
     }
 }

@@ -4,6 +4,9 @@ using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
 
+namespace UIElementHighlighterTool.Editor
+{
+
 [InitializeOnLoad]
 public class UIElementHighlighterSettings : EditorWindow
 {
@@ -345,4 +348,5 @@ public class UIElementHighlighterSettings : EditorWindow
         texture.Apply();
         return texture;
     }
+}
 }

@@ -1,10 +1,10 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using System.Collections.Generic;
-using System.Linq;
-using UIElementHighlighterTool.Editor;
+using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
 [InitializeOnLoad]
@@ -12,26 +12,35 @@ public static class UIElementClickDetection
 {
     #pragma warning disable UDR0001
     public static List<RectTransform> allRectTransforms = new List<RectTransform>();
+
     public delegate void ElementsClickedHandler(List<RectTransform> clickedElements);
     public static event ElementsClickedHandler OnElementsClicked;
-    
-    private const string ExtensionEnabledKey = "UIElementHighlighter_Enabled";
-    
-    private static Vector2 _mousePosition = new Vector2();
+
+    private const string _extensionEnabledKey = "UIElementHighlighter_Enabled";
+
+    private static Vector2 _mousePosition = Vector2.zero;
     private static Camera _sceneDrawingCamera = null;
 
-    private static bool IsEnabled = false;
+    private static bool _isEnabled = false;
+    #pragma warning restore UDR0001
 
     static UIElementClickDetection()
     {
-        IsEnabled = EditorPrefs.GetBool(ExtensionEnabledKey, true);
-        ExtensionEnabled(IsEnabled);
+        _isEnabled = EditorPrefs.GetBool(_extensionEnabledKey, true);
+        ExtensionEnabled(_isEnabled);
+
+        // Keep cache in sync with editor context & playmode
+        EditorSceneManager.activeSceneChangedInEditMode += (_, __) => OnHierarchyChanged();
+        PrefabStage.prefabStageOpened += _ => OnHierarchyChanged();
+        PrefabStage.prefabStageClosing += _ => OnHierarchyChanged();
+        EditorApplication.projectChanged += OnHierarchyChanged;
+        EditorApplication.playModeStateChanged += _ => OnHierarchyChanged();
     }
 
     public static void ExtensionEnabled(bool enabled)
     {
-        IsEnabled = enabled;
-        if (enabled == true)
+        _isEnabled = enabled;
+        if (enabled)
         {
             SceneView.duringSceneGui += OnSceneGUI;
             EditorApplication.hierarchyChanged += OnHierarchyChanged;
@@ -41,18 +50,20 @@ public static class UIElementClickDetection
         {
             SceneView.duringSceneGui -= OnSceneGUI;
             EditorApplication.hierarchyChanged -= OnHierarchyChanged;
+            allRectTransforms.Clear();
         }
     }
-    
-    #pragma warning restore UDR0001
 
     private static void OnSceneGUI(SceneView sceneView)
     {
-        UIElementHighlighterBinding binding = UIElementHighlighterUtils.LoadShortcut();
+        UIElementHighlighterTool.Editor.UIElementHighlighterBinding binding =
+            UIElementHighlighterTool.Editor.UIElementHighlighterUtils.LoadShortcut();
 
         Event e = Event.current;
         _mousePosition = e.mousePosition;
-        _sceneDrawingCamera = sceneView.camera;
+        _sceneDrawingCamera = sceneView != null
+            ? sceneView.camera
+            : (SceneView.lastActiveSceneView != null ? SceneView.lastActiveSceneView.camera : null);
 
         bool modifierMatch =
             binding.ctrl == (e.control || e.command) &&
@@ -75,84 +86,186 @@ public static class UIElementClickDetection
                 e.Use();
             }
         }
-
     }
-    
+
     [MenuItem("CONTEXT/GameObjectToolContext/UI Highlight")]
-    static void OnDetectClick()
+    private static void OnDetectClick()
     {
         DetectElementUnderClick(_mousePosition);
     }
-    
-    [MenuItem("CONTEXT/GameObjectToolContext/UI Highlight", true)]
-    static bool OnDetectClickValidate()
-    {
-        return IsEnabled;
-    }
 
+    [MenuItem("CONTEXT/GameObjectToolContext/UI Highlight", true)]
+    private static bool OnDetectClickValidate()
+    {
+        return _isEnabled;
+    }
 
     private static void DetectElementUnderClick(Vector2 eventMousePosition)
     {
+        if (_sceneDrawingCamera == null)
+        {
+            Camera fallback = SceneView.lastActiveSceneView != null ? SceneView.lastActiveSceneView.camera : null;
+            if (fallback == null)
+            {
+                return;
+            }
+
+            _sceneDrawingCamera = fallback;
+        }
+
         Vector2 mousePosition = eventMousePosition;
         mousePosition.y = _sceneDrawingCamera.pixelHeight - mousePosition.y;
 
         List<RectTransform> hitUIElements = new List<RectTransform>();
-        
-        string selectedComponent = UIElementHighlighterSettings.GetSelectedComponent();
-        Type selectedComponentType = UIElementHighlighterUtils.GetTypeFromName(selectedComponent);
 
-        if (selectedComponentType == null)
-        {
-            selectedComponentType = typeof(RectTransform);
-        }
+        string selectedComponent = UIElementHighlighterTool.Editor.UIElementHighlighterSettings.GetSelectedComponent();
+        Type selectedComponentType =
+            UIElementHighlighterTool.Editor.UIElementHighlighterUtils.GetTypeFromName(selectedComponent)
+            ?? typeof(RectTransform);
 
         foreach (RectTransform rectTransform in allRectTransforms)
         {
+            if (rectTransform == null)
+            {
+                continue;
+            }
+
             if (rectTransform.GetComponent(selectedComponentType) == null)
             {
                 continue;
             }
-            
+
             Vector3[] worldCorners = new Vector3[4];
             rectTransform.GetWorldCorners(worldCorners);
+
             Vector2[] screenCorners = new Vector2[4];
             for (int i = 0; i < 4; i++)
             {
                 screenCorners[i] = RectTransformUtility.WorldToScreenPoint(_sceneDrawingCamera, worldCorners[i]);
             }
 
-            Rect rect = Rect.MinMaxRect(screenCorners.Min(corner => corner.x), screenCorners.Min(corner => corner.y), screenCorners.Max(corner => corner.x), screenCorners.Max(corner => corner.y));
+            Rect rect = Rect.MinMaxRect(
+                screenCorners.Min(c => c.x),
+                screenCorners.Min(c => c.y),
+                screenCorners.Max(c => c.x),
+                screenCorners.Max(c => c.y)
+            );
+
             if (rect.Contains(mousePosition))
             {
                 hitUIElements.Add(rectTransform);
             }
         }
 
-        if (hitUIElements.Any())
+        if (hitUIElements.Count > 0)
         {
-            if (!UIElementSelector.IsOpen)
+            if (!UIElementHighlighterTool.Editor.UIElementSelector.IsOpen)
             {
-                UIElementSelector.ShowWindow();
+                UIElementHighlighterTool.Editor.UIElementSelector.ShowWindow();
             }
+
             OnElementsClicked?.Invoke(hitUIElements);
         }
     }
-
+    
     private static void OnHierarchyChanged()
     {
         allRectTransforms.Clear();
-        Canvas[] canvases = Object.FindObjectsByType<Canvas>(FindObjectsSortMode.InstanceID);
-        foreach (Canvas canvas in canvases)
+
+        PrefabStage prefabStage = (!EditorApplication.isPlaying && !EditorApplication.isPlayingOrWillChangePlaymode)
+            ? PrefabStageUtility.GetCurrentPrefabStage()
+            : null;
+
+        if (prefabStage != null && prefabStage.prefabContentsRoot != null)
         {
-            allRectTransforms.AddRange(canvas.GetComponentsInChildren<RectTransform>(true));
+            RectTransform[] rectsInPrefab =
+                prefabStage.prefabContentsRoot.GetComponentsInChildren<RectTransform>(true);
+            allRectTransforms.AddRange(rectsInPrefab);
+            return;
         }
-        
-        // In case of being in a prefab stage, attempt to find RectTransforms in the prefab.
-        PrefabStage prefabStage = PrefabStageUtility.GetCurrentPrefabStage();
-        if (prefabStage != null)
+
+        if (EditorApplication.isPlaying)
         {
-            RectTransform[] rectTransformsInPrefab = prefabStage.prefabContentsRoot.GetComponentsInChildren<RectTransform>(true);
-            allRectTransforms.AddRange(rectTransformsInPrefab);
+            int sceneCount = SceneManager.sceneCount;
+            for (int i = 0; i < sceneCount; i++)
+            {
+                Scene s = SceneManager.GetSceneAt(i);
+                if (!s.IsValid() || !s.isLoaded)
+                {
+                    continue;
+                }
+
+                AddSceneUIRectTransforms(s);
+            }
+
+            Canvas[] allCanvases = Resources.FindObjectsOfTypeAll<Canvas>();
+            foreach (Canvas canvas in allCanvases)
+            {
+                if (canvas == null)
+                {
+                    continue;
+                }
+
+                GameObject go = canvas.gameObject;
+
+                if (EditorUtility.IsPersistent(go))
+                {
+                    continue;
+                }
+
+                if ((go.hideFlags & HideFlags.HideInHierarchy) != 0)
+                {
+                    continue;
+                }
+
+                Scene sc = go.scene;
+                if (!sc.IsValid())
+                {
+                    continue;
+                }
+
+                if (sc.buildIndex == -1)
+                {
+                    RectTransform[] rects = canvas.GetComponentsInChildren<RectTransform>(true);
+                    allRectTransforms.AddRange(rects);
+                }
+            }
+
+            return;
+        }
+
+        Scene active = SceneManager.GetActiveScene();
+        if (!active.IsValid() || !active.isLoaded)
+        {
+            return;
+        }
+
+        AddSceneUIRectTransforms(active);
+    }
+
+    private static void AddSceneUIRectTransforms(Scene scene)
+    {
+        GameObject[] roots = scene.GetRootGameObjects();
+        foreach (GameObject root in roots)
+        {
+            if (root == null)
+            {
+                continue;
+            }
+
+            RectTransform[] rects = root.GetComponentsInChildren<RectTransform>(true);
+            foreach (RectTransform rt in rects)
+            {
+                if (rt == null)
+                {
+                    continue;
+                }
+
+                if (rt.GetComponentInParent<Canvas>(true) != null)
+                {
+                    allRectTransforms.Add(rt);
+                }
+            }
         }
     }
 }

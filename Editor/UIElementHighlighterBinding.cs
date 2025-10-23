@@ -1,5 +1,7 @@
 using UnityEngine;
 
+namespace UIElementHighlighterTool.Editor
+{
 [System.Serializable]
 public struct UIElementHighlighterBinding
 {
@@ -21,4 +23,5 @@ public struct UIElementHighlighterBinding
         string main = IsMouse ? $"Mouse{mouseButton + 1}" : mainKey.ToString();
         return $"{mods}{main}";
     }
+}
 }

@@ -1,4 +1,13 @@
 # Changelog
+## [1.2.0] - 23.10.2025
+
+### Added
+ - Separators per scenes
+
+### Fixed
+ - Fixed listing items form canvas from which PrefabStage was opened.
+
+
 ## [1.1.0] - 24.06.2025
 
 ### Added

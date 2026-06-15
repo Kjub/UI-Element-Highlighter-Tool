@@ -382,7 +382,9 @@ namespace UIElementHighlighterTool.Editor
                 t = t.parent;
             }
             indices.Reverse();
-            return string.Join(".", indices);
+            // Zero-pad each sibling index so lexicographic ordering matches numeric ordering
+            // (otherwise "1.10" would sort before "1.2"). D6 covers up to ~1,000,000 siblings.
+            return string.Join(".", indices.Select(i => i.ToString("D6")));
         }
 
         private void AddShowOnlyEnabledToggle()

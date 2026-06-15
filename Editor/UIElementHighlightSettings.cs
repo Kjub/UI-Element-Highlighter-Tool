@@ -12,6 +12,9 @@ public class UIElementHighlighterSettings : EditorWindow
 {
     private Color _enabledButtonColor = new Color(0f, 0.33f, 0.11f);
     private Color _disabledButtonColor = new Color(0.33f, 0f, 0.02f);
+
+    private Texture2D _enabledTex;
+    private Texture2D _disabledTex;
     
     // Default values
     #pragma warning disable UDR0001
@@ -52,6 +55,25 @@ public class UIElementHighlighterSettings : EditorWindow
         logoTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(
             "Packages/com.kjub.uielementhighlighter/Editor/Assets/logo_name.png"
         );
+
+        // Load the saved mask once. Fall back to the legacy unprefixed key so users
+        // who saved under the old key don't lose their ignored layers.
+        _ignoredLayerMask = EditorPrefs.GetInt(IgnoredLayerMaskKey, EditorPrefs.GetInt("IgnoredLayerMask", 0));
+    }
+
+    private void OnDisable()
+    {
+        if (_enabledTex != null)
+        {
+            DestroyImmediate(_enabledTex);
+            _enabledTex = null;
+        }
+
+        if (_disabledTex != null)
+        {
+            DestroyImmediate(_disabledTex);
+            _disabledTex = null;
+        }
     }
 
     private void OnGUI()
@@ -135,8 +157,16 @@ public class UIElementHighlighterSettings : EditorWindow
         toggleButtonStyle.normal.textColor = Color.white;
         toggleButtonStyle.fontStyle = FontStyle.Bold;
         
-        // Change button color based on the enabled state
-        toggleButtonStyle.normal.background = MakeColoredTexture(isExtensionEnabled ? _enabledButtonColor :_disabledButtonColor);
+        // Change button color based on the enabled state (textures cached to avoid leaking one per repaint)
+        if (_enabledTex == null)
+        {
+            _enabledTex = MakeColoredTexture(_enabledButtonColor);
+        }
+        if (_disabledTex == null)
+        {
+            _disabledTex = MakeColoredTexture(_disabledButtonColor);
+        }
+        toggleButtonStyle.normal.background = isExtensionEnabled ? _enabledTex : _disabledTex;
 
         if (GUILayout.Button(isExtensionEnabled ? _enabledText : _disabledText, toggleButtonStyle, GUILayout.Height(40)))
         {
@@ -258,14 +288,13 @@ public class UIElementHighlighterSettings : EditorWindow
         EditorGUILayout.Space();
         EditorGUILayout.Space();
         GUILayout.Label("Ignored Layers", UIElementHighlighterUtils.GetCenteredLabelStyle());
-        int displayMask = LayerMaskToConcatenatedLayersMask(EditorPrefs.GetInt("IgnoredLayerMask", 0));
+        int displayMask = LayerMaskToConcatenatedLayersMask(_ignoredLayerMask);
         int newDisplayMask = EditorGUILayout.MaskField("", displayMask, InternalEditorUtility.layers);
 
-        // Convert back before saving
+        // Update the field only; persistence happens once in OnGUI's EndChangeCheck under IgnoredLayerMaskKey.
         if (newDisplayMask != displayMask)
         {
             _ignoredLayerMask = ConcatenatedLayersMaskToLayerMask(newDisplayMask);
-            EditorPrefs.SetInt("IgnoredLayerMask", _ignoredLayerMask);
         }
 
         return _ignoredLayerMask;

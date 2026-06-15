@@ -1,4 +1,12 @@
 # Changelog
+## [1.2.1] - 15.06.2026
+
+### Fixed
+
+ - Ignored layers no longer get wiped when changing other settings (key mismatch)
+ - Fixed texture leak in the settings window
+ - Fixed hierarchy ordering for parents with more than 9 children
+
 ## [1.2.0] - 23.10.2025
 
 ### Added

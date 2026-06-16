@@ -30,6 +30,8 @@ namespace UIElementHighlighterTool.Editor
 
         private GUIStyle _leftAlignedButtonStyle;
         private GUIStyle _sceneHeaderStyle;
+        private GUIStyle _centeredHeaderStyle;
+        private GUIStyle _searchPlaceholderStyle;
 
         private bool _showOnlyEnabled = false;
         private bool _isInitialized;
@@ -68,17 +70,18 @@ namespace UIElementHighlighterTool.Editor
         public static void ShowWindow()
         {
             GetWindow<UIElementSelector>("UI Element Selector").Show();
-
-            PrefabStage.prefabStageOpened += OnPrefabStageOpened;
-            PrefabStage.prefabStageClosing += OnPrefabStageClosing;
-            EditorSceneManager.sceneOpened += OnSceneOpened;
         }
 
+        // Subscriptions live in OnEnable/OnDisable (paired) so repeatedly opening the
+        // window can't stack duplicate handlers.
         #pragma warning disable UDR0004
         private void OnEnable()
         {
             EditorApplication.playModeStateChanged += PlayModeStateChanged;
             UIElementClickDetection.OnElementsClicked += UpdateUIElementsList;
+            PrefabStage.prefabStageOpened += OnPrefabStageOpened;
+            PrefabStage.prefabStageClosing += OnPrefabStageClosing;
+            EditorSceneManager.sceneOpened += OnSceneOpened;
         }
         #pragma warning restore UDR0004
 
@@ -86,10 +89,6 @@ namespace UIElementHighlighterTool.Editor
         {
             EditorApplication.playModeStateChanged -= PlayModeStateChanged;
             UIElementClickDetection.OnElementsClicked -= UpdateUIElementsList;
-        }
-
-        private void OnDestroy()
-        {
             PrefabStage.prefabStageOpened -= OnPrefabStageOpened;
             PrefabStage.prefabStageClosing -= OnPrefabStageClosing;
             EditorSceneManager.sceneOpened -= OnSceneOpened;
@@ -139,6 +138,26 @@ namespace UIElementHighlighterTool.Editor
                 _lineTexture = new Texture2D(1, 1);
                 _lineTexture.SetPixel(0, 0, Color.gray);
                 _lineTexture.Apply();
+            }
+
+            if (_centeredHeaderStyle == null)
+            {
+                _centeredHeaderStyle = new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontStyle = FontStyle.Bold
+                };
+            }
+
+            if (_searchPlaceholderStyle == null)
+            {
+                _searchPlaceholderStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontStyle = FontStyle.Italic,
+                    normal = { textColor = new Color(0.5f, 0.5f, 0.5f) },
+                    alignment = TextAnchor.MiddleLeft,
+                    padding = new RectOffset(15, 0, 2, 0)
+                };
             }
         }
 
@@ -205,12 +224,7 @@ namespace UIElementHighlighterTool.Editor
 
             EditorGUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
-            GUIStyle centeredStyle = new GUIStyle(GUI.skin.label)
-            {
-                alignment = TextAnchor.MiddleCenter,
-                fontStyle = FontStyle.Bold
-            };
-            EditorGUILayout.LabelField("Hierarchy", centeredStyle, GUILayout.ExpandWidth(false));
+            EditorGUILayout.LabelField("Hierarchy", _centeredHeaderStyle, GUILayout.ExpandWidth(false));
             GUILayout.FlexibleSpace();
             AddShowOnlyEnabledToggle();
             EditorGUILayout.EndHorizontal();
@@ -230,16 +244,8 @@ namespace UIElementHighlighterTool.Editor
             {
                 if (GUI.GetNameOfFocusedControl() != "SearchField")
                 {
-                    GUIStyle placeholderStyle = new GUIStyle(GUI.skin.label)
-                    {
-                        fontStyle = FontStyle.Italic,
-                        normal = { textColor = new Color(0.5f, 0.5f, 0.5f) },
-                        alignment = TextAnchor.MiddleLeft,
-                        padding = new RectOffset(15, 0, 2, 0)
-                    };
-
                     Rect rect = GUILayoutUtility.GetLastRect();
-                    GUI.Label(rect, "Search for name or component...", placeholderStyle);
+                    GUI.Label(rect, "Search for name or component...", _searchPlaceholderStyle);
                 }
             }
             else

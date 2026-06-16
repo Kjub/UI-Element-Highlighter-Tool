@@ -1,9 +1,24 @@
 # Changelog
+## [1.3.0] - 16.06.2026
+
+### Fixed
+
+ - Detection now works in a prefab stage after a domain reload (the candidate list is rebuilt at detection time instead of only on editor events)
+ - Click offset on scaled displays is resolved - macOS Retina and Windows display scaling, e.g. 125% (the mouse position is converted with `HandleUtility.GUIPointToScreenPixelCoordinate` to match the camera's pixel space)
+ - The right-click "UI Highlight" context menu now searches where the right-click was initiated instead of where the menu item was clicked
+
+### Changed
+
+ - Moved all types into the `UIElementHighlighterTool.Editor` namespace and added an Editor assembly definition (faster, isolated compiles and no global-namespace collisions)
+ - Cached GUI styles, button textures and the shortcut binding to remove per-frame/per-event allocations
+ - Window event subscriptions moved to `OnEnable`/`OnDisable` to prevent duplicate handlers
+ - Removed dead code (unused using directive, no-op attribute, commented-out UI)
+
 ## [1.2.1] - 15.06.2026
 
 ### Fixed
 
- - Ignored layers no longer get wiped when changing other settings (key mismatch)
+ - Ignored layers no longer get wiped when changing other settings (EditorPrefs key mismatch)
  - Fixed texture leak in the settings window
  - Fixed hierarchy ordering for parents with more than 9 children
 

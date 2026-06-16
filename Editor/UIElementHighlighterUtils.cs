@@ -1,6 +1,5 @@
 ﻿using System;
 using UnityEditor;
-using UnityEditor.Graphs;
 using UnityEngine;
 
 namespace UIElementHighlighterTool.Editor
@@ -9,7 +8,12 @@ namespace UIElementHighlighterTool.Editor
     {
         
         private const string ShortcutBindingKey = "UIElementHighlighter_ShortcutBinding";
-        
+
+        // Cached so the scene-GUI hot path doesn't read EditorPrefs + parse JSON on every event.
+        // Static fields reset on domain reload, so the first access re-reads from EditorPrefs.
+        private static UIElementHighlighterBinding _cachedBinding;
+        private static bool _bindingCached;
+
         public static Type GetTypeFromName(string typeName)
         {
             Type type = Type.GetType(typeName);
@@ -78,16 +82,25 @@ namespace UIElementHighlighterTool.Editor
         
         public static UIElementHighlighterBinding LoadShortcut()
         {
+            if (_bindingCached)
+            {
+                return _cachedBinding;
+            }
+
             string json = EditorPrefs.GetString(ShortcutBindingKey, "");
-            if (string.IsNullOrEmpty(json))
-                return new UIElementHighlighterBinding { mainKey = KeyCode.H, mouseButton = -1 };
-            return JsonUtility.FromJson<UIElementHighlighterBinding>(json);
+            _cachedBinding = string.IsNullOrEmpty(json)
+                ? new UIElementHighlighterBinding { mainKey = KeyCode.H, mouseButton = -1 }
+                : JsonUtility.FromJson<UIElementHighlighterBinding>(json);
+            _bindingCached = true;
+            return _cachedBinding;
         }
 
         public static void SaveShortcut(UIElementHighlighterBinding binding)
         {
             string json = JsonUtility.ToJson(binding);
             EditorPrefs.SetString(ShortcutBindingKey, json);
+            _cachedBinding = binding;
+            _bindingCached = true;
         }
     }
 }

@@ -7,7 +7,6 @@ using UnityEngine;
 namespace UIElementHighlighterTool.Editor
 {
 
-[InitializeOnLoad]
 public class UIElementHighlighterSettings : EditorWindow
 {
     private Color _enabledButtonColor = new Color(0f, 0.33f, 0.11f);
@@ -97,8 +96,7 @@ public class UIElementHighlighterSettings : EditorWindow
         DrawShortcutPart();
         
         GUILayout.Space(30f);
-        
-        // string selectComponent = EditorGUILayout.TextField("Select Component", GetSavedString(SelectComponent, "RectTransform"));
+
         bool autoCloseOnSelect = EditorGUILayout.Toggle("Auto Close On Select", UIElementHighlighterUtils.GetSavedBool(AutoCloseOnSelect, false));
         
         GUILayout.Space(10f);
@@ -120,7 +118,6 @@ public class UIElementHighlighterSettings : EditorWindow
             UIElementHighlighterUtils.SaveColor(FillColorKey, fillColor);
             UIElementHighlighterUtils.SaveColor(OutlineColorKey, outlineColor);
             EditorPrefs.SetBool(AutoCloseOnSelect, autoCloseOnSelect);
-            // EditorPrefs.SetString(SelectComponent, selectComponent);
             EditorPrefs.SetInt(IgnoredLayerMaskKey, ignoredLayerMask);
             EditorPrefs.SetString(IgnoredTagsKey, string.Join(",", _ignoredTags));
         }

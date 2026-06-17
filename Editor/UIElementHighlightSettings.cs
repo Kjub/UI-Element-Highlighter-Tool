@@ -31,6 +31,7 @@ public class UIElementHighlighterSettings : EditorWindow
     private const string IgnoredLayerMaskKey = "UIElementHighlighter_IgnoredLayerMask";
     private const string IgnoredTagsKey = "UIElementHighlighter_IgnoredTags";
     private const string AutoCloseOnSelect = "UIElementHighlighter_AutoClose";
+    private const string FocusSearchOnOpenKey = "UIElementHighlighter_FocusSearchOnOpen";
     private const string SelectComponent = "UIElementHighlighter_SelectComponent";
     private const string ExtensionEnabledKey = "UIElementHighlighter_Enabled";
 
@@ -98,7 +99,8 @@ public class UIElementHighlighterSettings : EditorWindow
         GUILayout.Space(30f);
 
         bool autoCloseOnSelect = EditorGUILayout.Toggle("Auto Close On Select", UIElementHighlighterUtils.GetSavedBool(AutoCloseOnSelect, false));
-        
+        bool focusSearchOnOpen = EditorGUILayout.Toggle("Focus Search On Open", UIElementHighlighterUtils.GetSavedBool(FocusSearchOnOpenKey, true));
+
         GUILayout.Space(10f);
 
         GUILayout.Label("Colors", UIElementHighlighterUtils.GetCenteredLabelStyle());
@@ -118,6 +120,7 @@ public class UIElementHighlighterSettings : EditorWindow
             UIElementHighlighterUtils.SaveColor(FillColorKey, fillColor);
             UIElementHighlighterUtils.SaveColor(OutlineColorKey, outlineColor);
             EditorPrefs.SetBool(AutoCloseOnSelect, autoCloseOnSelect);
+            EditorPrefs.SetBool(FocusSearchOnOpenKey, focusSearchOnOpen);
             EditorPrefs.SetInt(IgnoredLayerMaskKey, ignoredLayerMask);
             EditorPrefs.SetString(IgnoredTagsKey, string.Join(",", _ignoredTags));
         }
@@ -344,7 +347,12 @@ public class UIElementHighlighterSettings : EditorWindow
     {
         return UIElementHighlighterUtils.GetSavedBool(AutoCloseOnSelect, false);
     }
-    
+
+    public static bool GetFocusSearchOnOpen()
+    {
+        return UIElementHighlighterUtils.GetSavedBool(FocusSearchOnOpenKey, true);
+    }
+
     public static int GetIgnoredLayerMask()
     {
         return EditorPrefs.GetInt(IgnoredLayerMaskKey, 0);

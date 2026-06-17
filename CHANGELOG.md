@@ -1,4 +1,10 @@
 # Changelog
+## [1.4.0] - 17.06.2026
+
+### Added
+
+ - Auto-focus the search field when the window opens with found elements, so you can filter immediately. Can be toggled off via the new "Focus Search On Open" setting (default on).
+
 ## [1.3.0] - 16.06.2026
 
 ### Fixed

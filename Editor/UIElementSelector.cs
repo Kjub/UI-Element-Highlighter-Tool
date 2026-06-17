@@ -39,6 +39,7 @@ namespace UIElementHighlighterTool.Editor
         private string _prevSearchTerm = string.Empty;
         private string _newSearchTerm = string.Empty;
         private bool _searchHasChanged = false;
+        private bool _focusSearchPending = false;
 
         private static Texture2D _lineTexture;
 
@@ -201,6 +202,13 @@ namespace UIElementHighlighterTool.Editor
             }
 
             _searchHasChanged = true;
+
+            // Focus the search field so the user can immediately filter the freshly-found elements.
+            if (_uiElements.Count > 0 && UIElementHighlighterSettings.GetFocusSearchOnOpen())
+            {
+                _focusSearchPending = true;
+            }
+
             Repaint();
         }
 
@@ -239,6 +247,17 @@ namespace UIElementHighlighterTool.Editor
 
             GUI.SetNextControlName("SearchField");
             _newSearchTerm = GUILayout.TextField(_prevSearchTerm, GUI.skin.FindStyle("ToolbarSearchTextField"));
+
+            // Auto-focus requested (window just populated from a detection). Re-apply across the
+            // frame's GUI passes and clear once it has taken effect on the Repaint pass.
+            if (_focusSearchPending)
+            {
+                EditorGUI.FocusTextInControl("SearchField");
+                if (Event.current.type == EventType.Repaint)
+                {
+                    _focusSearchPending = false;
+                }
+            }
 
             if (string.IsNullOrEmpty(_newSearchTerm))
             {

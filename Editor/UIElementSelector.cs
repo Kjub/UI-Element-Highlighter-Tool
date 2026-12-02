@@ -29,6 +29,8 @@ namespace UIElementHighlighterTool.Editor
         private Vector2 _scrollPosition;
 
         private GUIStyle _leftAlignedButtonStyle;
+        private GUIStyle _frameButtonStyle;
+        private GUIContent _frameButtonContent;
         private GUIStyle _sceneHeaderStyle;
         private GUIStyle _centeredHeaderStyle;
         private GUIStyle _searchPlaceholderStyle;
@@ -42,6 +44,8 @@ namespace UIElementHighlighterTool.Editor
         private bool _focusSearchPending = false;
 
         private static Texture2D _lineTexture;
+
+        private static readonly Vector3[] _frameCorners = new Vector3[4];
 
         public static bool IsOpen
         {
@@ -123,6 +127,23 @@ namespace UIElementHighlighterTool.Editor
                     richText = true,
                     padding = new RectOffset(6, 6, 4, 4)
                 };
+            }
+
+            if (_frameButtonStyle == null)
+            {
+                _frameButtonStyle = new GUIStyle(GUI.skin.button)
+                {
+                    padding = new RectOffset(2, 2, 2, 2),
+                    imagePosition = ImagePosition.ImageOnly,
+                    // Same height as the element button next to it, which sizes itself to one line of text.
+                    fixedHeight = _leftAlignedButtonStyle.CalcHeight(new GUIContent("Ag"), 100f)
+                };
+            }
+
+            if (_frameButtonContent == null)
+            {
+                _frameButtonContent = EditorGUIUtility.TrIconContent("scenevis_visible_hover",
+                    "Show in Scene view: select the element, switch the Scene view to 2D and frame it");
             }
 
             if (_sceneHeaderStyle == null)
@@ -516,7 +537,13 @@ namespace UIElementHighlighterTool.Editor
                 statusText);
 
             bool clicked = GUILayout.Button(buttonText, _leftAlignedButtonStyle);
+            bool frameClicked = GUILayout.Button(_frameButtonContent, _frameButtonStyle, GUILayout.Width(26));
             EditorGUILayout.EndHorizontal();
+
+            if (frameClicked)
+            {
+                FrameInSceneView(rectTransform);
+            }
 
             if (clicked)
             {
@@ -543,6 +570,34 @@ namespace UIElementHighlighterTool.Editor
             }
 
             return false;
+        }
+
+        private static void FrameInSceneView(RectTransform rectTransform)
+        {
+            Selection.activeGameObject = rectTransform.gameObject;
+
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (sceneView == null)
+            {
+                sceneView = GetWindow<SceneView>();
+            }
+
+            sceneView.Focus();
+            sceneView.in2DMode = true;
+
+            rectTransform.GetWorldCorners(_frameCorners);
+            Bounds bounds = new Bounds(_frameCorners[0], Vector3.zero);
+            for (int i = 1; i < 4; i++)
+            {
+                bounds.Encapsulate(_frameCorners[i]);
+            }
+
+            // A zero-sized element would zoom the camera in to nothing.
+            float size = Mathf.Max(bounds.extents.magnitude, 1f);
+
+            // Not SceneView.Frame: it keeps the current, still-animating orthographic value, which cancels
+            // the switch to orthographic that in2DMode has just started. The 2D view looks along +Z.
+            sceneView.LookAt(bounds.center, Quaternion.identity, size, true, false);
         }
 
         private void DrawHierarchyLines(int depth, Rect rect)

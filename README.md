@@ -28,6 +28,9 @@ The **UI Element Highlighter Tool** can be easily accessed in two ways:
 
 -   **Through the Unity Editor Toolbar**: Navigate to **Tools > UI Element Selector** to open the UI Element Selector window.
 -   **Directly in the Scene/Prefab View**: Simply use keybind (default "H") on any UI element within the Scene or Prefab view to activate the highlighter tool and interact with the selected element. If you are using Unity6 and higher, you can also right-click and pick "UI Highlight" option from context menu.
+-   **In the Game View during Play mode**: Hover a UI element in the running game and press the same keybind. The Game view must have keyboard focus, and the project must use the legacy Input Manager (Active Input Handling set to "Input Manager (Old)" or "Both"). Hovering an element in the list highlights it directly in the Game view.
+
+Every row in the list has an **eye** button that selects the element, switches the Scene view to 2D and frames it.
 
 In the settings window, you are able to customize the highlight colors and select layers and tags to ignore, enhancing your workflow and focus on the elements that matter most to your project.
 

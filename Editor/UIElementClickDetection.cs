@@ -14,6 +14,7 @@ public static class UIElementClickDetection
 {
     #pragma warning disable UDR0001
     public static List<RectTransform> allRectTransforms = new List<RectTransform>();
+    private static readonly HashSet<RectTransform> _collectedRectTransforms = new HashSet<RectTransform>();
 
     public delegate void ElementsClickedHandler(List<RectTransform> clickedElements);
     public static event ElementsClickedHandler OnElementsClicked;
@@ -27,6 +28,8 @@ public static class UIElementClickDetection
 
     private static bool _isEnabled = false;
     #pragma warning restore UDR0001
+
+    public static bool IsEnabled => _isEnabled;
 
     static UIElementClickDetection()
     {
@@ -55,6 +58,7 @@ public static class UIElementClickDetection
             SceneView.duringSceneGui -= OnSceneGUI;
             EditorApplication.hierarchyChanged -= OnHierarchyChanged;
             allRectTransforms.Clear();
+            _collectedRectTransforms.Clear();
         }
     }
 
@@ -118,13 +122,6 @@ public static class UIElementClickDetection
     // and is done at the call sites because it needs a valid GUI context.
     private static void DetectElementUnderClick(Vector2 mousePosition)
     {
-        // Rebuild the candidate list at detection time so it always reflects the current
-        // context (scene / prefab stage / play mode). The event-driven cache can go stale
-        // after a domain reload that happens while a prefab stage is open, because
-        // prefabStageOpened does not fire for an already-open stage. Detection is a rare,
-        // user-initiated action, so refreshing here is cheap and removes that whole class of races.
-        OnHierarchyChanged();
-
         if (_sceneDrawingCamera == null)
         {
             Camera fallback = SceneView.lastActiveSceneView != null ? SceneView.lastActiveSceneView.camera : null;
@@ -135,6 +132,42 @@ public static class UIElementClickDetection
 
             _sceneDrawingCamera = fallback;
         }
+
+        Camera sceneCamera = _sceneDrawingCamera;
+        DetectElements(rectTransform => ScreenBoundsContain(rectTransform, sceneCamera, mousePosition));
+    }
+
+    // screenPosition is in Game view pixels (Input.mousePosition). Each element is tested with the camera
+    // of its own root canvas, so overlay and camera canvases both match what the Game view shows.
+    public static void DetectElementsInGameView(Vector2 screenPosition)
+    {
+        Dictionary<Canvas, Camera> cameraByCanvas = new Dictionary<Canvas, Camera>();
+        DetectElements(rectTransform =>
+        {
+            Canvas canvas = rectTransform.GetComponentInParent<Canvas>(true);
+            if (canvas == null)
+            {
+                return false;
+            }
+
+            if (!cameraByCanvas.TryGetValue(canvas, out Camera canvasCamera))
+            {
+                canvasCamera = UIElementHighlighterUtils.GetRootCanvasCamera(canvas);
+                cameraByCanvas.Add(canvas, canvasCamera);
+            }
+
+            return RectTransformUtility.RectangleContainsScreenPoint(rectTransform, screenPosition, canvasCamera);
+        });
+    }
+
+    private static void DetectElements(Func<RectTransform, bool> isUnderPointer)
+    {
+        // Rebuild the candidate list at detection time so it always reflects the current
+        // context (scene / prefab stage / play mode). The event-driven cache can go stale
+        // after a domain reload that happens while a prefab stage is open, because
+        // prefabStageOpened does not fire for an already-open stage. Detection is a rare,
+        // user-initiated action, so refreshing here is cheap and removes that whole class of races.
+        OnHierarchyChanged();
 
         List<RectTransform> hitUIElements = new List<RectTransform>();
 
@@ -155,23 +188,7 @@ public static class UIElementClickDetection
                 continue;
             }
 
-            Vector3[] worldCorners = new Vector3[4];
-            rectTransform.GetWorldCorners(worldCorners);
-
-            Vector2[] screenCorners = new Vector2[4];
-            for (int i = 0; i < 4; i++)
-            {
-                screenCorners[i] = RectTransformUtility.WorldToScreenPoint(_sceneDrawingCamera, worldCorners[i]);
-            }
-
-            Rect rect = Rect.MinMaxRect(
-                screenCorners.Min(c => c.x),
-                screenCorners.Min(c => c.y),
-                screenCorners.Max(c => c.x),
-                screenCorners.Max(c => c.y)
-            );
-
-            if (rect.Contains(mousePosition))
+            if (isUnderPointer(rectTransform))
             {
                 hitUIElements.Add(rectTransform);
             }
@@ -187,10 +204,62 @@ public static class UIElementClickDetection
             OnElementsClicked?.Invoke(hitUIElements);
         }
     }
-    
+
+    private static bool ScreenBoundsContain(RectTransform rectTransform, Camera camera, Vector2 screenPosition)
+    {
+        Vector3[] worldCorners = new Vector3[4];
+        rectTransform.GetWorldCorners(worldCorners);
+
+        Vector2[] screenCorners = new Vector2[4];
+        for (int i = 0; i < 4; i++)
+        {
+            screenCorners[i] = RectTransformUtility.WorldToScreenPoint(camera, worldCorners[i]);
+        }
+
+        Rect rect = Rect.MinMaxRect(
+            screenCorners.Min(c => c.x),
+            screenCorners.Min(c => c.y),
+            screenCorners.Max(c => c.x),
+            screenCorners.Max(c => c.y)
+        );
+
+        return rect.Contains(screenPosition);
+    }
+
+    // Single entry point for the candidate list. In play mode the same element can be reached twice
+    // (a scene that is loaded but not in Build Settings, e.g. Addressables, is collected from the scene
+    // roots and again from its canvases; nested canvases repeat their children), so duplicates are dropped.
+    // Hidden objects (such as the Game view highlight overlay) are never candidates.
+    private static void AddCandidates(RectTransform[] rectTransforms, bool requireCanvasParent)
+    {
+        foreach (RectTransform rectTransform in rectTransforms)
+        {
+            if (rectTransform == null)
+            {
+                continue;
+            }
+
+            if ((rectTransform.gameObject.hideFlags & HideFlags.HideInHierarchy) != 0)
+            {
+                continue;
+            }
+
+            if (requireCanvasParent && rectTransform.GetComponentInParent<Canvas>(true) == null)
+            {
+                continue;
+            }
+
+            if (_collectedRectTransforms.Add(rectTransform))
+            {
+                allRectTransforms.Add(rectTransform);
+            }
+        }
+    }
+
     private static void OnHierarchyChanged()
     {
         allRectTransforms.Clear();
+        _collectedRectTransforms.Clear();
 
         PrefabStage prefabStage = (!EditorApplication.isPlaying && !EditorApplication.isPlayingOrWillChangePlaymode)
             ? PrefabStageUtility.GetCurrentPrefabStage()
@@ -200,7 +269,7 @@ public static class UIElementClickDetection
         {
             RectTransform[] rectsInPrefab =
                 prefabStage.prefabContentsRoot.GetComponentsInChildren<RectTransform>(true);
-            allRectTransforms.AddRange(rectsInPrefab);
+            AddCandidates(rectsInPrefab, false);
             return;
         }
 
@@ -247,7 +316,7 @@ public static class UIElementClickDetection
                 if (sc.buildIndex == -1)
                 {
                     RectTransform[] rects = canvas.GetComponentsInChildren<RectTransform>(true);
-                    allRectTransforms.AddRange(rects);
+                    AddCandidates(rects, false);
                 }
             }
 
@@ -274,18 +343,7 @@ public static class UIElementClickDetection
             }
 
             RectTransform[] rects = root.GetComponentsInChildren<RectTransform>(true);
-            foreach (RectTransform rt in rects)
-            {
-                if (rt == null)
-                {
-                    continue;
-                }
-
-                if (rt.GetComponentInParent<Canvas>(true) != null)
-                {
-                    allRectTransforms.Add(rt);
-                }
-            }
+            AddCandidates(rects, true);
         }
     }
 }

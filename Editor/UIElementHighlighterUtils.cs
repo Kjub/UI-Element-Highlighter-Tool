@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
@@ -13,6 +14,14 @@ namespace UIElementHighlighterTool.Editor
         // Static fields reset on domain reload, so the first access re-reads from EditorPrefs.
         private static UIElementHighlighterBinding _cachedBinding;
         private static bool _bindingCached;
+
+        // Highlight colors are read on every repaint (and every frame in Play mode), so they are cached the same way.
+        #pragma warning disable UDR0001
+        private static readonly Dictionary<string, Color> _cachedColors = new Dictionary<string, Color>();
+        #pragma warning restore UDR0001
+
+        // Reused by GetRootCanvasCamera, which runs every frame while an element is highlighted in the Game view.
+        private static readonly List<Canvas> _canvasChain = new List<Canvas>();
 
         public static Type GetTypeFromName(string typeName)
         {
@@ -70,16 +79,49 @@ namespace UIElementHighlighterTool.Editor
 
         public static Color GetSavedColor(string key, Color defaultColor)
         {
+            if (_cachedColors.TryGetValue(key, out Color color))
+            {
+                return color;
+            }
+
             string colorString = EditorPrefs.GetString(key, JsonUtility.ToJson(defaultColor, false));
-            return JsonUtility.FromJson<Color>(colorString);
+            color = JsonUtility.FromJson<Color>(colorString);
+            _cachedColors[key] = color;
+            return color;
         }
 
         public static void SaveColor(string key, Color color)
         {
             string colorString = JsonUtility.ToJson(color, false);
             EditorPrefs.SetString(key, colorString);
+            _cachedColors[key] = color;
         }
         
+        // Camera the element is rendered with in the Game view: null for Screen Space - Overlay (and for
+        // Screen Space - Camera without a camera, which Unity renders as overlay), the canvas camera otherwise.
+        // The render mode always comes from the root canvas; nested canvases inherit it.
+        public static Camera GetCanvasCamera(RectTransform rectTransform)
+        {
+            Canvas canvas = rectTransform != null ? rectTransform.GetComponentInParent<Canvas>(true) : null;
+            return canvas != null ? GetRootCanvasCamera(canvas) : null;
+        }
+
+        public static Camera GetRootCanvasCamera(Canvas canvas)
+        {
+            canvas.GetComponentsInParent(true, _canvasChain);
+            Canvas rootCanvas = _canvasChain[_canvasChain.Count - 1];
+
+            switch (rootCanvas.renderMode)
+            {
+                case RenderMode.ScreenSpaceOverlay:
+                    return null;
+                case RenderMode.ScreenSpaceCamera:
+                    return rootCanvas.worldCamera;
+                default:
+                    return rootCanvas.worldCamera != null ? rootCanvas.worldCamera : Camera.main;
+            }
+        }
+
         public static UIElementHighlighterBinding LoadShortcut()
         {
             if (_bindingCached)

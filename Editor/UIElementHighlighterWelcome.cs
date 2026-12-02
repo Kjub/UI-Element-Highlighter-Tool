@@ -91,7 +91,7 @@ namespace UIElementHighlighterTool.Editor
 
 
             GUILayout.Label(
-                $"This tool lets you detect, highlight and search through overlapping UI elements by pressing <color=\"green\">{UIElementHighlighterUtils.LoadShortcut()}</color> on top of UI element in the Scene.\n\n" +
+                $"This tool lets you detect, highlight and search through overlapping UI elements by pressing <color=\"green\">{UIElementHighlighterUtils.LoadShortcut()}</color> on top of UI element in the Scene, or in the Game view during Play mode.\n\n" +
                 $"You can customize the shortcut, colors and ignored layers/tags in the Settings window.",
                 wrapStyle,
                 GUILayout.ExpandWidth(true)

@@ -1,4 +1,21 @@
 # Changelog
+## [1.5.0] - 02.12.2026
+
+### Added
+
+ - The shortcut now works in the Game view during Play mode: hover a UI element in the running game and press it to list everything under the cursor. Each element is tested with its own canvas camera, so Screen Space - Overlay and Screen Space - Camera canvases both match what the Game view shows. Requires the legacy Input Manager (Active Input Handling set to "Input Manager (Old)" or "Both").
+ - Hovering an element in the selector list during Play mode highlights it directly in the Game view
+ - Eye button on every list row: selects the element, switches the Scene view to 2D and frames it
+
+### Changed
+
+ - Highlight colors are cached instead of being read from EditorPrefs and parsed from JSON on every repaint
+
+### Fixed
+
+ - Elements in Play mode no longer appear twice in the list when they come from a scene that is not in Build Settings (e.g. loaded through Addressables) or from nested canvases
+ - Hidden objects are no longer listed
+
 ## [1.4.0] - 17.06.2026
 
 ### Added
